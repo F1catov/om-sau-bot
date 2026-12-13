@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Om sau bot?</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="common.css">
+<style>
+main{max-width:520px;margin:0 auto;padding:0 12px 28px}
+header{max-width:520px;margin:0 auto}
+#prog{font-weight:500;font-size:15px}
+.screen{display:none}.screen.on{display:block}
+.big{font-size:40px;font-weight:800;line-height:1.05;margin:18px 4px 10px}
+.lead{font-size:17px;margin:0 4px 18px}
+.small{font-size:13px;opacity:.85;margin:14px 4px}
+.ghost{background:transparent;color:var(--ink);border:3px solid var(--ink);margin-top:10px}
+.spin{width:70px;height:70px;border-radius:50%;border:8px solid var(--card);border-top-color:var(--ink);margin:30px auto;animation:r 1s linear infinite}
+@keyframes r{to{transform:rotate(360deg)}}
+.pick{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px;position:sticky;bottom:10px;z-index:2}
+.pick button{min-height:64px;border-radius:16px;border:4px solid var(--ink);background:var(--card);color:var(--ink);font-weight:800;font-size:22px}
+.pick button.sel{background:var(--ink);color:var(--bg)}
+.pick button:disabled{cursor:default}
+#clues{margin-top:14px}#clues p{margin:0 4px 8px;font-weight:500}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{min-height:44px;padding:0 14px;border-radius:22px;border:2px solid var(--ink);background:var(--card);color:var(--ink);font-size:15px}
+#sent{margin-top:14px;text-align:center;font-weight:800;font-size:20px}
+#fb{margin-top:14px;background:var(--card);border-radius:16px;padding:14px 16px;border-left:8px solid var(--ok)}
+#fb.no{border-left-color:var(--bad)}#fb.neutral{border-left-color:#888}
+#fb h2{margin:0 0 4px;font-size:22px;line-height:1.15}
+#fb ul{margin:8px 0 10px;padding-left:20px}#fb li{margin-bottom:4px}
+.score{font-size:72px;font-weight:800;line-height:1;margin:16px 4px 4px}
+</style>
+</head>
+<body>
+<header><h1>Om sau bot?</h1><span id="prog"></span></header>
+<main>
+<section class="screen on" id="wait">
+  <p class="big">Ești detectiv pe Internet.</p>
+  <p class="lead">Vei vedea pe rând 7 profiluri de Instagram. Unele sunt ale unor oameni reali, altele sunt boți – conturi conduse de un program. Pentru fiecare alegi <b>OM</b> sau <b>BOT</b> și indiciul care te-a convins.</p>
+  <div class="spin"></div>
+  <p class="lead" style="text-align:center" id="wmsg">Așteaptă ca profesorul să pornească jocul…</p>
+  <p class="small" style="text-align:center"><span class="dot" id="dot"></span><span id="conn">Se conectează…</span></p>
+  <button class="btn ghost" id="solo">Joacă singur, fără profesor</button>
+  <p class="small">Profilurile reale sunt folosite cu acordul persoanelor; butonul de urmărire a fost modificat. Profilurile de bot sunt inventate. Votul tău e anonim.</p>
+</section>
+
+<section class="screen" id="play">
+  <div class="ig" id="prof"></div>
+  <div class="pick"><button id="bOm">👤 OM</button><button id="bBot">🤖 BOT</button></div>
+  <div id="clues" hidden><p>Ce indiciu te-a convins?</p><div class="chips" id="chips"></div></div>
+  <div id="sent" hidden></div>
+  <div id="fb" hidden></div>
+</section>
+
+<section class="screen" id="end">
+  <p class="score" id="score"></p>
+  <p class="lead" id="verdict"></p>
+  <div class="box"><h3>Semnele unui bot</h3><ul id="signs"></ul></div>
+  <div class="box"><h3>Atenție</h3>Un singur indiciu nu e de ajuns: și oamenii reali au uneori 0 postări, cont privat sau cifre în nume. Uită-te la mai multe semne deodată.</div>
+  <div class="box"><h3>Dacă bănuiești un bot</h3><ul><li>nu-i răspunde și nu te certa cu el;</li><li>nu da click pe linkurile lui;</li><li>raportează contul;</li><li>spune unui adult (părinte, profesor).</li></ul></div>
+  <button class="btn" id="again" hidden>Joacă din nou</button>
+</section>
+</main>
+<script src="common.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+let cid; try { cid = sessionStorage.getItem('ob_cid'); } catch (_) {}
+if (!cid) { cid = Math.random().toString(36).slice(2, 10); try { sessionStorage.setItem('ob_cid', cid); } catch (_) {} }
+let mine = {}; try { mine = JSON.parse(sessionStorage.getItem('ob_mine') || '{}'); } catch (_) {}
+const save = () => { try { sessionStorage.setItem('ob_mine', JSON.stringify(mine)); } catch (_) {} };
+
+let st = null, shown = '', solo = false, si = 0, sScore = 0, choice = null;
+const show = s => { for (const x of document.querySelectorAll('.screen')) x.classList.toggle('on', x.id === s); };
+$('signs').innerHTML = SIGNS.map(s => `<li>${s}</li>`).join('');
+
+function drawProfile(r) {
+  const p = P[r];
+  $('prog').textContent = `Profil ${r + 1}/${P.length}`;
+  $('prof').innerHTML = profHTML(p);
+  choice = null;
+  for (const b of [$('bOm'), $('bBot')]) { b.disabled = false; b.classList.remove('sel'); }
+  $('clues').hidden = true; $('sent').hidden = true; $('fb').hidden = true;
+  show('play'); window.scrollTo(0, 0);
+}
+function lockPick(v) {
+  for (const b of [$('bOm'), $('bBot')]) b.disabled = true;
+  $('bOm').classList.toggle('sel', v === 'om'); $('bBot').classList.toggle('sel', v === 'bot');
+}
+function feedback(r, vote, k, nextBtn) {
+  const p = P[r]; highlight($('prof'), p);
+  const fb = $('fb'); fb.hidden = false;
+  const right = p.bot ? 'bot' : 'om';
+  let head, cls;
+  if (!vote) { head = `E ${p.bot ? 'un BOT 🤖' : 'un OM 👤'}.`; cls = 'neutral'; }
+  else if (vote === right) { head = `Corect! E ${p.bot ? 'un BOT 🤖' : 'un OM 👤'}.`; cls = ''; }
+  else { head = `Nu chiar… E ${p.bot ? 'un BOT 🤖' : 'un OM 👤'}.`; cls = 'no'; }
+  fb.className = cls;
+  let line = '';
+  if (k) { const nm = CL.find(x => x[0] === k)[1].toLowerCase(); line = p.key.includes(k) ? `Indiciul tău (${nm}) era unul bun.` : `Indiciul tău (${nm}) nu spune mare lucru aici – uită-te la ce e marcat cu galben.`; }
+  fb.innerHTML = `<h2>${head}</h2><div>${line}</div><ul>${p.why.map(w => `<li>${w}</li>`).join('')}</ul>` +
+    (nextBtn ? `<button class="btn" id="next">${r < P.length - 1 ? 'Următorul profil' : 'Vezi scorul'}</button>` : `<div style="font-weight:500">Așteaptă profilul următor…</div>`);
+  if (nextBtn) $('next').onclick = soloNext;
+  fb.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+function endScreen(sc, n) {
+  $('prog').textContent = 'Gata!';
+  $('score').textContent = `${sc}/${n}`;
+  $('verdict').textContent = sc >= 6 ? 'Detectiv de top! Nu te păcălește niciun bot.' : sc >= 5 ? 'Foarte bine! Ai trecut testul de detectiv.' : 'Boții sunt vicleni. Citește semnele de mai jos.';
+  show('end');
+}
+
+// ---------- mod live (profesorul controlează) ----------
+function apply(s) {
+  if (!s || typeof s.t !== 'number' || (st && s.t < st.t)) return;
+  st = s; if (solo) return;
+  const r = Math.max(0, Math.min(P.length - 1, s.r | 0));
+  const key = `${s.s}|${s.ph}|${r}`; if (key === shown) return; shown = key;
+  const my = mine[`${s.s}:${r}`];
+  if (s.ph === 'lobby') { show('wait'); $('wmsg').textContent = 'Profesorul a pornit sesiunea. Primul profil apare imediat…'; $('prog').textContent = ''; return; }
+  if (s.ph === 'end') { let sc = 0; for (let i = 0; i < P.length; i++) { const m = mine[`${s.s}:${i}`]; if (m && m.v === (P[i].bot ? 'bot' : 'om')) sc++; } endScreen(sc, P.length); return; }
+  drawProfile(r);
+  if (s.ph === 'vote') { if (my) { lockPick(my.v); sentMsg('Vot trimis ✓ Așteaptă răspunsul…'); } }
+  else if (s.ph === 'reveal') { if (my) lockPick(my.v); else lockPick(null); feedback(r, my && my.v, my && my.k, false); }
+}
+function sentMsg(t) { $('sent').hidden = false; $('sent').textContent = t; }
+async function sendVote(v, k) {
+  const r = st.r | 0; mine[`${st.s}:${r}`] = { v, k }; save();
+  $('clues').hidden = true; sentMsg('Se trimite…');
+  try { const res = await pub(T_VOTE, { s: st.s, r, c: cid, v, k }); if (!res.ok) throw 0; sentMsg('Vot trimis ✓ Așteaptă răspunsul…'); }
+  catch (_) { delete mine[`${st.s}:${r}`]; save(); sentMsg('Votul nu s-a trimis. Apasă din nou OM sau BOT.'); for (const b of [$('bOm'), $('bBot')]) { b.disabled = false; b.classList.remove('sel'); } }
+}
+
+// ---------- mod individual ----------
+function soloStart() { solo = true; si = 0; sScore = 0; drawProfile(0); $('again').hidden = false; }
+function soloNext() { si++; if (si < P.length) drawProfile(si); else endScreen(sScore, P.length); }
+
+// ---------- butoane ----------
+function pick(v) {
+  if (!solo && (!st || st.ph !== 'vote')) return;
+  choice = v; $('bOm').classList.toggle('sel', v === 'om'); $('bBot').classList.toggle('sel', v === 'bot');
+  $('chips').innerHTML = CL.map(([k, t]) => `<button data-k="${k}">${t}</button>`).join('');
+  $('clues').hidden = false; $('clues').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+$('bOm').onclick = () => pick('om');
+$('bBot').onclick = () => pick('bot');
+$('chips').onclick = e => {
+  const b = e.target.closest('button'); if (!b || !choice) return;
+  lockPick(choice);
+  if (solo) { $('clues').hidden = true; if (choice === (P[si].bot ? 'bot' : 'om')) sScore++; feedback(si, choice, b.dataset.k, true); }
+  else sendVote(choice, b.dataset.k);
+};
+$('solo').onclick = soloStart;
+$('again').onclick = soloStart;
+
+// ---------- conexiune ----------
+sub(T_STATE, '3h', apply,
+  () => { $('dot').classList.add('on'); $('conn').textContent = 'Conectat. Poți juca împreună cu clasa.'; },
+  () => { $('dot').classList.remove('on'); $('conn').textContent = 'Se reconectează…'; });
+}
+</script>
+</body>
+</html>
